@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { googleToken } from '../ai';
+import { logoutGoogle, redirectUri, startGoogleLogin } from '../auth';
 import { DEFAULT_SETTINGS, getSettings, saveSettings, type Provider, type Settings } from '../db';
 
 const NAMES: Record<Provider, string> = { openai: 'ChatGPT (OpenAI)', gemini: 'Gemini (Google)', claude: 'Claude (Anthropic)' };
@@ -27,8 +29,43 @@ export default function SettingsPage() {
             ))}
           </select>
         </label>
+        {p === 'gemini' && (
+          <div className="field">
+            {googleToken(s) ? (
+              <div>
+                <span className="ok">Logget ind med Google</span>{' '}
+                <button
+                  onClick={async () => {
+                    await logoutGoogle();
+                    setS(await getSettings());
+                  }}
+                >
+                  Log ud
+                </button>
+              </div>
+            ) : (
+              <div>
+                <label className="field">
+                  Google OAuth-klient-ID
+                  <input value={s.google.clientId} onChange={(e) => setS({ ...s, google: { ...s.google, clientId: e.target.value } })} />
+                </label>
+                <button
+                  className="primary"
+                  disabled={!s.google.clientId.trim()}
+                  onClick={async () => {
+                    await saveSettings(s);
+                    startGoogleLogin(s.google.clientId);
+                  }}
+                >
+                  Log ind med Google
+                </button>
+                <p className="muted small">Omdirigerings-URI: {redirectUri()}. Eller brug en API-nøgle nedenfor.</p>
+              </div>
+            )}
+          </div>
+        )}
         <label className="field">
-          API-nøgle til {NAMES[p]}
+          {p === 'gemini' ? 'Alternativ: API-nøgle til' : 'API-nøgle til'} {NAMES[p]}
           <input type="password" autoComplete="off" value={s.keys[p]} onChange={(e) => setS({ ...s, keys: { ...s.keys, [p]: e.target.value } })} />
         </label>
         <label className="field">
@@ -47,7 +84,7 @@ export default function SettingsPage() {
         </button>
         {saved && <span className="ok"> Gemt</span>}
         <p className="muted small">
-          Nøglen gemmes kun lokalt i denne browser og sendes kun til den valgte AI-udbyder. Ved kategorisering sendes forhandlernavne (fx "Netto") – ikke kontonumre eller saldo. Ved budget sendes beløb
+          Nøgle/login-token gemmes kun lokalt i denne browser og sendes kun til den valgte AI-udbyder. Ved kategorisering sendes forhandlernavne (fx "Netto") – ikke kontonumre eller saldo. Ved budget sendes beløb
           pr. kategori pr. måned.
         </p>
       </div>

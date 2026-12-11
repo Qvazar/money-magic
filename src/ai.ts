@@ -1,6 +1,12 @@
 import type { Provider, Settings } from './db';
 
+export function googleToken(s: Settings, now = Date.now()): string | null {
+  const t = s.google.token;
+  return t && t.expiresAt > now ? t.accessToken : null;
+}
+
 export function hasKey(s: Settings): boolean {
+  if (s.provider === 'gemini' && googleToken(s)) return true;
   return s.keys[s.provider].trim().length > 0;
 }
 
@@ -32,7 +38,7 @@ const callers: Record<Provider, (s: Settings, system: string, user: string) => P
   async gemini(s, system, user) {
     const j = await post(
       `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(s.models.gemini)}:generateContent`,
-      { 'x-goog-api-key': s.keys.gemini },
+      { [googleToken(s) ? 'authorization' : 'x-goog-api-key']: googleToken(s) ? `Bearer ${googleToken(s)}` : s.keys.gemini },
       {
         systemInstruction: { parts: [{ text: system }] },
         contents: [{ role: 'user', parts: [{ text: user }] }],
@@ -68,6 +74,6 @@ export function extractJson(text: string): any {
 }
 
 export async function askJson(s: Settings, system: string, user: string): Promise<any> {
-  if (!hasKey(s)) throw new Error('Indtast en AI-nøgle under Indstillinger.');
+  if (!hasKey(s)) throw new Error('Log ind eller indtast en AI-nøgle under Indstillinger.');
   return extractJson(await callers[s.provider](s, system, user));
 }
