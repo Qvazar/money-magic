@@ -8,15 +8,17 @@ import Transactions from './pages/Transactions';
 import Categories from './pages/Categories';
 import BudgetPage from './pages/BudgetPage';
 import ImportPage from './pages/ImportPage';
+import AssistantPage from './pages/AssistantPage';
 import SettingsPage from './pages/SettingsPage';
 
-type Tab = 'overview' | 'transactions' | 'categories' | 'budget' | 'import' | 'settings';
+type Tab = 'overview' | 'transactions' | 'categories' | 'budget' | 'assistant' | 'import' | 'settings';
 
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'overview', label: 'Overblik', icon: '◔' },
   { id: 'transactions', label: 'Posteringer', icon: '☰' },
   { id: 'categories', label: 'Kategorier', icon: '▦' },
   { id: 'budget', label: 'Budget', icon: '₿' },
+  { id: 'assistant', label: 'Assistent', icon: '✦' },
   { id: 'import', label: 'Import', icon: '⇪' },
   { id: 'settings', label: 'Indstillinger', icon: '⚙' },
 ];
@@ -70,6 +72,7 @@ export default function App() {
         {tab === 'transactions' && <Transactions cats={cats} txs={txs} range={range} period={period} />}
         {tab === 'categories' && <Categories cats={cats} txs={txs} />}
         {tab === 'budget' && <BudgetPage cats={cats} txs={txs} />}
+        {tab === 'assistant' && <AssistantPage cats={cats} txs={txs} />}
         {tab === 'import' && <ImportPage txCount={txs.length} />}
         {tab === 'settings' && <SettingsPage />}
       </main>
