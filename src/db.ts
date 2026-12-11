@@ -41,12 +41,14 @@ export interface Settings {
   provider: Provider;
   keys: Record<Provider, string>;
   models: Record<Provider, string>;
+  google: { clientId: string; token?: { accessToken: string; expiresAt: number } };
 }
 
 export const DEFAULT_SETTINGS: Settings = {
   provider: 'openai',
   keys: { openai: '', gemini: '', claude: '' },
   models: { openai: 'gpt-4o-mini', gemini: 'gemini-2.0-flash', claude: 'claude-3-5-haiku-latest' },
+  google: { clientId: (import.meta.env?.VITE_GOOGLE_CLIENT_ID as string | undefined) ?? '' },
 };
 
 class MoneyDB extends Dexie {
@@ -77,6 +79,7 @@ export async function getSettings(): Promise<Settings> {
     provider: v.provider ?? DEFAULT_SETTINGS.provider,
     keys: { ...DEFAULT_SETTINGS.keys, ...v.keys },
     models: { ...DEFAULT_SETTINGS.models, ...v.models },
+    google: { ...DEFAULT_SETTINGS.google, ...v.google },
   };
 }
 

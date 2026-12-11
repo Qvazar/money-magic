@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { merchantKey, parseCsv, parseDanishDate, parseDanishNumber } from './csv';
 import { buildTree, inRange, periodRange } from './aggregate';
 import { findByPath } from './defaults';
+import { buildAuthUrl, parseAuthHash } from './auth';
+import { DEFAULT_SETTINGS } from './db';
+import { hasKey } from './ai';
 import type { Category, Tx } from './db';
 
 const SAMPLE = `\uFEFFDato;Tekst;Beløb;Saldo;Afstemt;Kontonummer;Kontonavn;Hovedkategori;Kategori;Kommentar
@@ -60,5 +63,26 @@ describe('aggregate', () => {
   it('finder kategori via sti med fald tilbage til hovedkategori', () => {
     expect(findByPath('Dagligvarer > Supermarked', cats)?.id).toBe(2);
     expect(findByPath('Dagligvarer > Findes ikke', cats)?.id).toBe(1);
+  });
+});
+
+describe('google login', () => {
+  it('parser token fra hash og validerer state', () => {
+    const h = '#access_token=abc&expires_in=3600&state=s1';
+    expect(parseAuthHash(h, 's1', 0)).toEqual({ accessToken: 'abc', expiresAt: 3600_000 - 60_000 });
+    expect(parseAuthHash(h, 'andet', 0)).toBeNull();
+    expect(parseAuthHash(h, null, 0)).toBeNull();
+  });
+  it('bygger auth-url', () => {
+    const u = new URL(buildAuthUrl('cid', 's', 'https://x/'));
+    expect(u.searchParams.get('response_type')).toBe('token');
+    expect(u.searchParams.get('client_id')).toBe('cid');
+  });
+  it('gemini-login tæller som nøgle indtil udløb', () => {
+    const base = { ...DEFAULT_SETTINGS, provider: 'gemini' as const };
+    expect(hasKey(base)).toBe(false);
+    const on = { ...base, google: { clientId: 'c', token: { accessToken: 't', expiresAt: Date.now() + 10_000 } } };
+    expect(hasKey(on)).toBe(true);
+    expect(hasKey({ ...on, google: { clientId: 'c', token: { accessToken: 't', expiresAt: 1 } } })).toBe(false);
   });
 });
