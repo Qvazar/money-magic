@@ -3,6 +3,7 @@ import { merchantKey, parseCsv, parseDanishDate, parseDanishNumber } from './csv
 import { buildTree, inRange, periodRange } from './aggregate';
 import { findByPath } from './defaults';
 import type { Category, Tx } from './db';
+import { matchTxs, validateOps } from './assistant';
 
 const SAMPLE = `\uFEFFDato;Tekst;Beløb;Saldo;Afstemt;Kontonummer;Kontonavn;Hovedkategori;Kategori;Kommentar
 11.12.2026;MobilePay CS MEGASTORE;-1.365,91;-9.762,23;;6737 1266023;MasterCard Private;Fritid;Fritid (Andet);
@@ -60,5 +61,41 @@ describe('aggregate', () => {
   it('finder kategori via sti med fald tilbage til hovedkategori', () => {
     expect(findByPath('Dagligvarer > Supermarked', cats)?.id).toBe(2);
     expect(findByPath('Dagligvarer > Findes ikke', cats)?.id).toBe(1);
+  });
+});
+
+describe('assistant', () => {
+  const cats: Category[] = [
+    { id: 1, name: 'Dagligvarer', parentId: null, color: '#000' },
+    { id: 2, name: 'Supermarked', parentId: 1, color: '#000' },
+  ];
+
+  it('afviser ukendte kategorier og operationer og accepterer nyoprettede', () => {
+    const { ops, warnings } = validateOps(
+      {
+        operationer: [
+          { type: 'moveTransactions', filter: { merchant: 'netto' }, category: 'Findes ikke' },
+          { type: 'deleteTransactions', filter: {} },
+          { type: 'dropTable' },
+          { type: 'addCategory', name: 'Kiosk', parent: 'Dagligvarer' },
+          { type: 'moveTransactions', filter: { merchant: 'netto' }, category: 'Dagligvarer > Kiosk' },
+          { type: 'setBudget', category: 'Dagligvarer', amount: '2500.4' },
+        ],
+      },
+      cats,
+    );
+    expect(ops.map((o) => o.type)).toEqual(['addCategory', 'moveTransactions', 'setBudget']);
+    expect(ops[2]).toMatchObject({ amount: 2500 });
+    expect(warnings).toHaveLength(3);
+  });
+
+  it('filtrerer posteringer', () => {
+    const mk = (id: string, merchant: string, amount: number, categoryId: number): Tx => ({
+      id, date: '2026-01-05', text: merchant, merchant, amount, balance: null, account: '1', accountName: 'Lønkonto',
+      bankMain: '', bankSub: '', categoryId, manual: false, transfer: false,
+    });
+    const txs = [mk('a', 'netto', -50, 2), mk('b', 'rema', -500, 1)];
+    expect(matchTxs({ merchant: 'NET' }, txs, cats).map((t) => t.id)).toEqual(['a']);
+    expect(matchTxs({ category: 'Dagligvarer', maxAmount: -100 }, txs, cats).map((t) => t.id)).toEqual(['b']);
   });
 });
