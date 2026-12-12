@@ -21,6 +21,18 @@ npm run build    # produktionsbuild i dist/
 npm run preview  # servér dist/ (service worker kræver build)
 ```
 
+## Google Drive-synkronisering
+
+Under Indstillinger kan data synkroniseres til Google Drive (skjult `appDataFolder`, scope `drive.appdata`). IndexedDB er stadig den lokale lagring.
+
+1. Opret et OAuth Client ID (type "Web application") i Google Cloud Console og aktivér Google Drive API.
+2. Tilføj appens adresse under "Authorized JavaScript origins".
+3. Sæt Client ID som miljøvariablen `VITE_GOOGLE_CLIENT_ID` ved build (fx i `.env.local`). Brugeren indtaster ikke selv noget; i Indstillinger trykkes blot "Log ind med Google" og vælg din konto i Googles login-vindue.
+
+Ved opstart hentes seneste data automatisk fra Drive; kræver Google et nyt login vises en "Log ind med Google"-knap øverst.
+
+Ændringer uploades automatisk kort efter de er lavet (mens du er logget ind). Hvis både enheden og Drive har ændringer, vælger du hvilken version der beholdes.
+
 ## Privatliv
 
 Der er ingen server. AI-nøglen gemmes kun i browseren. Til kategorisering sendes forhandlernavne

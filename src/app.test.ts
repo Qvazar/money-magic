@@ -99,3 +99,17 @@ describe('assistant', () => {
     expect(matchTxs({ category: 'Dagligvarer', maxAmount: -100 }, txs, cats).map((t) => t.id)).toEqual(['b']);
   });
 });
+
+import { decide } from './sync';
+
+describe('drive sync', () => {
+  const st = { localModified: 10, syncedLocal: 10, syncedRemote: 'a' };
+  it('vælger handling', () => {
+    expect(decide(st, null)).toBe('push');
+    expect(decide(st, { modifiedTime: 'a' })).toBe('none');
+    expect(decide({ ...st, localModified: 20 }, { modifiedTime: 'a' })).toBe('push');
+    expect(decide(st, { modifiedTime: 'b' })).toBe('pull');
+    expect(decide({ ...st, localModified: 20 }, { modifiedTime: 'b' })).toBe('conflict');
+    expect(decide({ localModified: 0, syncedLocal: 0, syncedRemote: null }, { modifiedTime: 'b' })).toBe('pull');
+  });
+});
