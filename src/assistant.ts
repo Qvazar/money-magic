@@ -186,6 +186,32 @@ export async function planChanges(instruction: string, cats: Category[], txs: Tx
   return { ops, warnings, explanation: typeof json?.forklaring === 'string' ? json.forklaring : '' };
 }
 
+const SEARCH_SYSTEM =
+  'Du er en søgeassistent i en dansk privatøkonomi-app. Oversæt brugerens søgning til ét filter. ' +
+  'Svar KUN med JSON: {"filter":F,"forklaring":"<kort dansk forklaring>"}. ' +
+  'F har valgfrie felter: merchant (tekst der indgår i forhandler/tekst), category (sti som "Hus > Husleje"), account (kontonavn), ' +
+  'from/to (yyyy-mm-dd), minAmount/maxAmount (udgifter er negative tal). Udelad felter der ikke er nævnt.';
+
+export interface SearchResult {
+  filter: TxFilter;
+  explanation: string;
+  hits: Tx[];
+}
+
+export async function searchTxs(query: string, cats: Category[], txs: Tx[]): Promise<SearchResult> {
+  const dates = txs.map((t) => t.date).sort();
+  const user =
+    `Kategorier:\n${cats.map((c) => pathOf(c, cats)).join('\n')}\n\n` +
+    `Konti: ${[...new Set(txs.map((t) => t.accountName))].join(', ') || '–'}\n` +
+    `Datoer: ${dates[0] ?? '–'} til ${dates[dates.length - 1] ?? '–'}\n` +
+    `Dags dato: ${new Date().toISOString().slice(0, 10)}\n\nSøgning: ${query}`;
+  const json = await askJson(await getSettings(), SEARCH_SYSTEM, user);
+  const filter = cleanFilter(json?.filter ?? json);
+  if (filter.category && !findByPath(filter.category, cats)) filter.category = undefined;
+  const hits = matchTxs(filter, txs, cats).sort((a, b) => b.date.localeCompare(a.date));
+  return { filter, explanation: typeof json?.forklaring === 'string' ? json.forklaring : '', hits };
+}
+
 export async function applyOps(ops: Op[]): Promise<void> {
   await db.kv.put({ key: 'undoSnapshot', value: await exportAll() });
   for (const op of ops) {

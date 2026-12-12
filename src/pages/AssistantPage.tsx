@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
+import { dkk } from '../format';
 import { db, type Category, type Tx } from '../db';
-import { applyOps, describeOp, hasUndo, planChanges, undoLast, MAX_ROWS, affectedRows, type Plan } from '../assistant';
+import { applyOps, describeOp, hasUndo, planChanges, undoLast, MAX_ROWS, affectedRows, searchTxs, type Plan, type SearchResult } from '../assistant';
 
 const EXAMPLES = [
   'Flyt alle køb hos Netto og Rema til Dagligvarer',
   'Omdøb kategorien Diverse til Andet',
   'Markér alle overførsler mellem mine egne konti som interne overførsler',
+  'Vis alle posteringer over 500 kr. i marts',
   'Sæt budgettet for Transport til 2500 kr. om måneden',
 ];
 
@@ -16,6 +18,7 @@ export default function AssistantPage({ cats, txs }: { cats: Category[]; txs: Tx
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [done, setDone] = useState('');
+  const [found, setFound] = useState<SearchResult | null>(null);
   const [undo, setUndo] = useState(false);
 
   useEffect(() => {
@@ -43,6 +46,12 @@ export default function AssistantPage({ cats, txs }: { cats: Category[]; txs: Tx
       setPicked(p.ops.map(() => true));
     });
 
+  const search = () =>
+    run(async () => {
+      setPlan(null);
+      setFound(await searchTxs(text, cats, txs));
+    });
+
   const apply = () =>
     run(async () => {
       if (!plan) return;
@@ -67,7 +76,7 @@ export default function AssistantPage({ cats, txs }: { cats: Category[]; txs: Tx
     <section>
       <h1>AI-assistent</h1>
       <div className="card">
-        <p className="muted">Beskriv hvilke ændringer du vil lave i dine data. Du ser og godkender ændringerne, før de udføres.</p>
+        <p className="muted">Søg i dine posteringer eller beskriv hvilke ændringer du vil lave i dine data. Du ser og godkender ændringerne, før de udføres.</p>
         <textarea rows={3} style={{ width: '100%' }} value={text} onChange={(e) => setText(e.target.value)} placeholder={EXAMPLES[0]} />
         <div className="row">
           {EXAMPLES.map((x) => (
@@ -80,6 +89,9 @@ export default function AssistantPage({ cats, txs }: { cats: Category[]; txs: Tx
           <button className="primary" onClick={propose} disabled={busy || !text.trim()}>
             {busy ? 'AI arbejder…' : 'Foreslå ændringer'}
           </button>
+          <button onClick={search} disabled={busy || !text.trim()}>
+            Søg i posteringer
+          </button>
           {undo && (
             <button onClick={revert} disabled={busy}>
               Fortryd seneste ændringer
@@ -89,6 +101,28 @@ export default function AssistantPage({ cats, txs }: { cats: Category[]; txs: Tx
         {error && <p className="error">{error}</p>}
         {done && <p>{done}</p>}
       </div>
+      {found && (
+        <div className="card">
+          <h2>Søgeresultat</h2>
+          {found.explanation && <p className="muted">{found.explanation}</p>}
+          <p>
+            {found.hits.length} posteringer, i alt {dkk(found.hits.reduce((s, t) => s + t.amount, 0))}
+          </p>
+          <table>
+            <tbody>
+              {found.hits.slice(0, 200).map((t) => (
+                <tr key={t.id}>
+                  <td>{t.date}</td>
+                  <td>{t.text}</td>
+                  <td>{cats.find((c) => c.id === t.categoryId)?.name ?? ''}</td>
+                  <td>{dkk(t.amount)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {found.hits.length > 200 && <p className="muted">Viser de første 200.</p>}
+        </div>
+      )}
       {plan && (
         <div className="card">
           <h2>Foreslåede ændringer</h2>
