@@ -1,46 +1,35 @@
-// Minimal Google Drive client (appDataFolder) using Google Identity Services token flow.
+// Google Drive (appDataFolder) via gapi.client.drive + Google Identity Services token flow.
 const SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
 const FILE_NAME = 'money-magic.json';
-const API = 'https://www.googleapis.com/drive/v3';
-const UPLOAD = 'https://www.googleapis.com/upload/drive/v3';
-
-interface TokenResponse {
-  access_token?: string;
-  expires_in?: number;
-  error?: string;
-}
-interface TokenClient {
-  requestAccessToken(o?: { prompt?: string }): void;
-}
-declare global {
-  interface Window {
-    google?: {
-      accounts: {
-        oauth2: {
-          initTokenClient(c: { client_id: string; scope: string; callback: (r: TokenResponse) => void; error_callback?: (e: { type: string }) => void }): TokenClient;
-          revoke(token: string, done?: () => void): void;
-        };
-      };
-    };
-  }
-}
 
 export interface RemoteFile {
   id: string;
   modifiedTime: string;
 }
 
-let token: { value: string; expires: number } | null = null;
+let token: { expires: number } | null = null;
+let gapiReady: Promise<void> | null = null;
 
-function loadGis(): Promise<void> {
-  if (window.google?.accounts?.oauth2) return Promise.resolve();
+function loadScript(src: string): Promise<void> {
   return new Promise((resolve, reject) => {
     const s = document.createElement('script');
-    s.src = 'https://accounts.google.com/gsi/client';
+    s.src = src;
     s.onload = () => resolve();
-    s.onerror = () => reject(new Error('Kunne ikke indlæse Google-login'));
+    s.onerror = () => reject(new Error('Kunne ikke indlæse Google-bibliotek'));
     document.head.appendChild(s);
   });
+}
+
+function loadGapi(): Promise<void> {
+  gapiReady ??= (async () => {
+    await Promise.all([loadScript('https://apis.google.com/js/api.js'), loadScript('https://accounts.google.com/gsi/client')]);
+    await new Promise<void>((resolve, reject) => gapi.load('client', { callback: resolve, onerror: () => reject(new Error('gapi kunne ikke indlæses')) }));
+    await gapi.client.load('drive', 'v3');
+  })().catch((e) => {
+    gapiReady = null;
+    throw e;
+  });
+  return gapiReady;
 }
 
 export function isSignedIn() {
@@ -49,14 +38,15 @@ export function isSignedIn() {
 
 export async function signIn(clientId: string, interactive = true): Promise<void> {
   if (isSignedIn()) return;
-  await loadGis();
+  await loadGapi();
   await new Promise<void>((resolve, reject) => {
-    const client = window.google!.accounts.oauth2.initTokenClient({
+    const client = google.accounts.oauth2.initTokenClient({
       client_id: clientId,
       scope: SCOPE,
       callback: (r) => {
         if (!r.access_token) return reject(new Error(r.error ?? 'Login mislykkedes'));
-        token = { value: r.access_token, expires: Date.now() + ((r.expires_in ?? 3600) - 60) * 1000 };
+        gapi.client.setToken({ access_token: r.access_token });
+        token = { expires: Date.now() + ((Number(r.expires_in) || 3600) - 60) * 1000 };
         resolve();
       },
       error_callback: (e) => reject(new Error(`Login mislykkedes (${e.type})`)),
@@ -66,39 +56,43 @@ export async function signIn(clientId: string, interactive = true): Promise<void
 }
 
 export function signOut() {
-  if (token) window.google?.accounts.oauth2.revoke(token.value);
+  const t = gapi.client?.getToken();
+  if (t) google.accounts.oauth2.revoke(t.access_token, () => {});
+  gapi.client?.setToken(null);
   token = null;
 }
 
-async function call(url: string, init: RequestInit = {}): Promise<Response> {
+function assertSignedIn() {
   if (!isSignedIn()) throw new Error('Ikke logget ind på Google');
-  const res = await fetch(url, { ...init, headers: { ...init.headers, Authorization: `Bearer ${token!.value}` } });
-  if (!res.ok) throw new Error(`Google Drive fejlede (${res.status})`);
-  return res;
 }
 
 export async function findFile(): Promise<RemoteFile | null> {
-  const q = encodeURIComponent(`name='${FILE_NAME}'`);
-  const res = await call(`${API}/files?spaces=appDataFolder&q=${q}&fields=files(id,modifiedTime)`);
-  const { files } = (await res.json()) as { files: RemoteFile[] };
-  return files[0] ?? null;
+  assertSignedIn();
+  const res = await gapi.client.drive.files.list({ spaces: 'appDataFolder', q: `name='${FILE_NAME}'`, fields: 'files(id,modifiedTime)' });
+  const f = res.result.files?.[0];
+  return f ? { id: f.id!, modifiedTime: f.modifiedTime! } : null;
 }
 
 export async function download(id: string): Promise<string> {
-  return (await call(`${API}/files/${id}?alt=media`)).text();
+  assertSignedIn();
+  const res = await gapi.client.drive.files.get({ fileId: id, alt: 'media' });
+  return res.body;
 }
 
+// gapi's generated drive methods have no media upload, so use the raw multipart endpoint.
 export async function upload(content: string, existingId?: string): Promise<RemoteFile> {
+  assertSignedIn();
   const boundary = 'mm' + Math.random().toString(36).slice(2);
   const meta = existingId ? {} : { name: FILE_NAME, parents: ['appDataFolder'] };
   const body =
     `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n` +
     `--${boundary}\r\nContent-Type: application/json\r\n\r\n${content}\r\n--${boundary}--`;
-  const url = existingId ? `${UPLOAD}/files/${existingId}?uploadType=multipart&fields=id,modifiedTime` : `${UPLOAD}/files?uploadType=multipart&fields=id,modifiedTime`;
-  const res = await call(url, {
+  const res = await gapi.client.request({
+    path: `/upload/drive/v3/files${existingId ? `/${existingId}` : ''}`,
     method: existingId ? 'PATCH' : 'POST',
+    params: { uploadType: 'multipart', fields: 'id,modifiedTime' },
     headers: { 'Content-Type': `multipart/related; boundary=${boundary}` },
     body,
   });
-  return (await res.json()) as RemoteFile;
+  return res.result as RemoteFile;
 }
