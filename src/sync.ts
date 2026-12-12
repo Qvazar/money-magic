@@ -20,11 +20,10 @@ export function decide(state: SyncState, remote: { modifiedTime: string } | null
   return 'none';
 }
 
-const K = { client: 'mm.gdrive.clientId', mod: 'mm.localModified', sl: 'mm.syncedLocal', sr: 'mm.syncedRemote', on: 'mm.gdrive.enabled', at: 'mm.lastSync' };
+const K = { mod: 'mm.localModified', sl: 'mm.syncedLocal', sr: 'mm.syncedRemote', on: 'mm.gdrive.enabled', at: 'mm.lastSync' };
 const num = (k: string) => Number(localStorage.getItem(k) ?? 0);
 
-export const getClientId = () => localStorage.getItem(K.client) ?? '';
-export const setClientId = (v: string) => localStorage.setItem(K.client, v.trim());
+export const getClientId = () => (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined) ?? '';
 export const isEnabled = () => localStorage.getItem(K.on) === '1';
 export const lastSyncAt = () => num(K.at);
 export function setEnabled(v: boolean) {

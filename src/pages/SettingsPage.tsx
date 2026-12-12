@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
-import { getClientId, isEnabled, lastSyncAt, onAutoSync, setClientId, setEnabled, syncNow, type Resolution } from '../sync';
+import { getClientId, isEnabled, lastSyncAt, onAutoSync, setEnabled, syncNow, type Resolution } from '../sync';
 import { signOut } from '../gdrive';
 import { DEFAULT_SETTINGS, getSettings, saveSettings, type Provider, type Settings } from '../db';
 
 const NAMES: Record<Provider, string> = { openai: 'ChatGPT (OpenAI)', gemini: 'Gemini (Google)', claude: 'Claude (Anthropic)' };
 
 function DriveSync() {
-  const [clientId, setId] = useState(getClientId());
+  const clientId = getClientId();
   const [on, setOn] = useState(isEnabled());
   const [at, setAt] = useState(lastSyncAt());
   const [msg, setMsg] = useState('');
@@ -19,7 +19,6 @@ function DriveSync() {
     setBusy(true);
     setMsg('');
     try {
-      setClientId(clientId);
       const action = await syncNow('normal', resolve);
       setEnabled(true);
       setOn(true);
@@ -41,11 +40,7 @@ function DriveSync() {
       <p className="muted small">
         Synkroniserer posteringer, kategorier, forhandlerregler og budgetter til en skjult app-mappe i dit Google Drive. API-nøgler synkroniseres ikke.
       </p>
-      <label className="field">
-        Google OAuth Client ID
-        <input value={clientId} onChange={(e) => setId(e.target.value)} placeholder="xxxx.apps.googleusercontent.com" />
-      </label>
-      <button className="primary" disabled={busy || !clientId.trim()} onClick={() => run()}>
+      <button className="primary" disabled={busy || !clientId} onClick={() => run()}>
         {on ? 'Synkroniser nu' : 'Log ind med Google'}
       </button>{' '}
       {on && (
@@ -67,6 +62,7 @@ function DriveSync() {
           <button onClick={() => run('local')}>Denne enhed</button> <button onClick={() => run('remote')}>Google Drive</button>
         </p>
       )}
+      {!clientId && <p className="muted small">Google-login er ikke konfigureret i denne version af appen.</p>}
       {msg && <p className="muted small">{msg}</p>}
       {on && at > 0 && <p className="muted small">Sidst synkroniseret {new Date(at).toLocaleString('da-DK')}</p>}
     </div>

@@ -27,7 +27,7 @@ Under Indstillinger kan data synkroniseres til Google Drive (skjult `appDataFold
 
 1. Opret et OAuth Client ID (type "Web application") i Google Cloud Console og aktivér Google Drive API.
 2. Tilføj appens adresse under "Authorized JavaScript origins".
-3. Indsæt Client ID i Indstillinger og tryk "Log ind med Google" og vælg din konto i Googles login-vindue.
+3. Sæt Client ID som miljøvariablen `VITE_GOOGLE_CLIENT_ID` ved build (fx i `.env.local`). Brugeren indtaster ikke selv noget; i Indstillinger trykkes blot "Log ind med Google" og vælg din konto i Googles login-vindue.
 
 Ved opstart hentes seneste data automatisk fra Drive; kræver Google et nyt login vises en "Log ind med Google"-knap øverst.
 
