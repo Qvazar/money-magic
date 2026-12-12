@@ -40,7 +40,7 @@ export default function TxList({ txs, cats, showTransfers = false }: { txs: Tx[]
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
     return [...txs]
-      .filter((t) => (showTransfers || !t.transfer) && (!q || t.text.toLowerCase().includes(q)))
+      .filter((t) => (showTransfers || !t.transfer) && (!q || t.text.toLowerCase().includes(q) || t.accountName.toLowerCase().includes(q)))
       .sort((a, b) => b.date.localeCompare(a.date));
   }, [txs, query, showTransfers]);
 
@@ -80,6 +80,7 @@ export default function TxList({ txs, cats, showTransfers = false }: { txs: Tx[]
               <div className="tx-text">{t.text}</div>
               <div className="muted small">
                 {dateDa(t.date)}
+                {t.accountName || t.account ? ` · ${t.accountName || t.account}` : ''}
                 {t.transfer ? ' · intern overførsel' : ''}
                 {t.manual ? ' · manuelt flyttet' : ''}
               </div>
